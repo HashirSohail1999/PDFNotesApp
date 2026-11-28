@@ -159,6 +159,8 @@ body[data-tool=snip] .textLayer,body[data-tool=snip] .ocrLayer,body[data-tool=sn
 #fileBtn{border:1px solid var(--line)!important;font-size:13px!important;max-width:26ch;overflow:hidden;text-overflow:ellipsis}
 #fileBtn.warn{border-color:#c77700!important;color:#a35f00;background:light-dark(#fff4e0,#3a2a10)!important}
 #fileBtn.ok{color:light-dark(#1d7a44,#7fd6a3)}
+#tsVal{font-size:13px;color:var(--muted);min-width:2.2em;text-align:center}
+#tsDown,#tsUp{font-weight:700}
 #ocrProg{border:1px dashed var(--line)!important;font-size:13px!important;color:var(--muted)}
 .install{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px;font-size:14px;color:var(--muted)}
 .ghost{background:none;color:var(--accent);border:1px solid var(--accent)}
@@ -317,6 +319,7 @@ dialog input[type=number]{width:5em;border:1px solid var(--line);border-radius:6
       <button data-tool="snip" title="Drag a box on the PDF page to copy that part, with its text, into your notes">Snip<kbd>S</kbd></button>
       <button id="imgBtn" title="Insert an image into the selected note page">Image<kbd>I</kbd></button>
     </div>
+    <div class="grp" id="tsGrp" role="group" aria-label="Text size" hidden><button id="tsDown" title="Smaller text (Ctrl+Shift+<, or [ when a text box is selected)" aria-label="Smaller text">A−</button><span id="tsVal" title="Text size"></span><button id="tsUp" title="Bigger text (Ctrl+Shift+>, or ] when a text box is selected)" aria-label="Bigger text">A+</button></div>
     <select id="shape" aria-label="Shape" title="Shape (press L to switch)" hidden><option value="line">Line</option><option value="arrow">Arrow</option><option value="rect">Rectangle</option><option value="ellipse">Ellipse</option></select>
     <div class="grp" role="group" aria-label="Colour" id="swatches"></div>
     <label class="grp size">Size <input type="range" id="size" min="1" max="12"></label>
@@ -337,6 +340,7 @@ dialog input[type=number]{width:5em;border:1px solid var(--line);border-radius:6
         <tr><td><kbd>Ctrl</kbd><kbd>Z</kbd> / <kbd>Ctrl</kbd><kbd>Y</kbd></td><td>Undo / redo</td></tr>
         <tr><td><kbd>Ctrl</kbd><kbd>S</kbd></td><td>Save notes next to the PDF</td></tr>
         <tr><td><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>S</kbd></td><td>Save notes as a different file</td></tr>
+        <tr><td><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>&lt;</kbd> <kbd>&gt;</kbd></td><td>Smaller / bigger text (or <kbd>[</kbd> <kbd>]</kbd> with a text box selected)</td></tr>
         <tr><td><kbd>L</kbd></td><td>Shapes (press again for line, arrow, rectangle, ellipse)</td></tr>
         <tr><td><kbd>Shift</kbd> + draw</td><td>Straight line with Pen or Marker; squares and circles with Shape</td></tr>
         <tr><td><kbd>V</kbd> + drag</td><td>Lasso ink to move, resize or delete it</td></tr>
@@ -691,7 +695,7 @@ function makeLeaf(n,sh,i,count,H0){
 }
 function makeItem(it){
   const el=document.createElement('div');el.className='item '+it.type;el.it=it;
-  if(it.type==='text'){el.innerHTML='<div class="grip" title="Drag to move"></div><div class="body"></div><button class="x" title="Delete" aria-label="Delete">×</button><div class="rs" title="Drag to change width"></div>';showText(el)}
+  if(it.type==='text'){el.innerHTML='<div class="grip" title="Drag to move"></div><div class="body"></div><button class="x" title="Delete" aria-label="Delete">×</button><div class="rs" title="Drag to change width"></div>';applyFs(el);showText(el)}
   else if(it.type==='img'&&/^data:image\//.test(it.src)){
     el.innerHTML='<div class="grip" title="Drag to move"></div><img alt=""><button class="x" title="Delete" aria-label="Delete">×</button><div class="rs" title="Drag to resize"></div>';
     const img=el.querySelector('img');
@@ -712,17 +716,33 @@ function showText(el){
 }
 function editText(el){
   const b=el.querySelector('.body');if(el.classList.contains('editing'))return;
-  selItem(null);el.classList.add('editing');b.textContent=el.it.text;
+  selItem(null);el.classList.add('editing');tsUI();b.textContent=el.it.text;
   b.contentEditable='plaintext-only';if(b.contentEditable!=='plaintext-only')b.contentEditable='true';
   b.focus();const sel=getSelection(),rg=document.createRange();rg.selectNodeContents(b);rg.collapse(false);sel.removeAllRanges();sel.addRange(rg);
   let pushed=false;const d=el.closest('.sheet');
   b.oninput=()=>{if(!pushed){pushUndo(d.n,true);pushed=true}el.it.text=b.innerText.replace(/\n$/,'');touch()};
   b.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();b.blur()}};
-  b.onblur=()=>{b.oninput=b.onblur=b.onkeydown=null;if(!el.it.text.trim()){const a=d.sh.items;const i=a.indexOf(el.it);if(i>=0)a.splice(i,1);el.remove();touch()}else showText(el)};
+  b.onblur=()=>{b.oninput=b.onblur=b.onkeydown=null;if(!el.it.text.trim()){const a=d.sh.items;const i=a.indexOf(el.it);if(i>=0)a.splice(i,1);el.remove();touch()}else showText(el);tsUI()};
 }
 
+/* text size: each text box keeps its own size (it.fs); new boxes use the last size picked */
+const TSIZES=[14,18,22,28,36,48,64],TS_DEF=22;
+const lhFor=fs=>Math.ceil(fs*1.25/LH)*LH;  // line height stays on the ruled lines
+function applyFs(el){const fs=el.it.fs||TS_DEF,b=el.querySelector('.body');if(!b)return;b.style.fontSize=fs+'px';b.style.lineHeight=b.style.minHeight=lhFor(fs)+'px'}
+S.tsize=TSIZES.includes(+pref('tsize'))?+pref('tsize'):TS_DEF;
+const textTarget=()=>document.querySelector('.item.text.editing')||(S.sel&&S.sel.it&&S.sel.it.type==='text'&&S.sel.isConnected?S.sel:null);
+function stepText(dir){
+  const el=textTarget(),cur=el?(el.it.fs||TS_DEF):S.tsize;
+  let i=TSIZES.indexOf(cur);if(i<0)i=TSIZES.indexOf(TS_DEF);i=Math.max(0,Math.min(TSIZES.length-1,i+dir));const fs=TSIZES[i];
+  S.tsize=fs;setPref('tsize',fs);
+  if(el&&fs!==cur){const d=el.closest('.sheet');pushUndo(d.n,el.classList.contains('editing'));if(fs===TS_DEF)delete el.it.fs;else el.it.fs=fs;applyFs(el);touch()}
+  tsUI();setStatus('Text size '+fs);
+}
+function tsUI(){const el=textTarget();$('#tsGrp').hidden=!(S.tool==='text'||el);$('#tsVal').textContent=el?(el.it.fs||TS_DEF):S.tsize}
+$$('#tsDown,#tsUp').forEach(b=>{b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('click',()=>stepText(b.id==='tsUp'?1:-1))});
+
 function setActive(d){if(S.active===d)return;if(S.active)S.active.classList.remove('active');S.active=d;if(d)d.classList.add('active')}
-function selItem(el){if(S.sel)S.sel.classList.remove('sel');S.sel=el;if(el)el.classList.add('sel')}
+function selItem(el){if(S.sel)S.sel.classList.remove('sel');S.sel=el;if(el)el.classList.add('sel');tsUI()}
 function toLogical(d,e){const r=d.querySelector('.stage').getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*LW,y:(e.clientY-r.top)/(d.scale||1)}}
 const snapY=y=>S.paper==='lines'?TOP+6+Math.max(0,Math.round((y-TOP-24)/LH))*LH:Math.max(0,Math.round(y-18));
 
@@ -883,7 +903,7 @@ async function addImageBlob(blob,d,pos){
 }
 function nextFreeY(d){let y=TOP+6;d.querySelectorAll('.item').forEach(el=>{y=Math.max(y,el.offsetTop+el.offsetHeight+8)});return snapY(y+24)}
 function addTextTo(d,text){
-  pushUndo(d.n);const it={type:'text',x:100,y:nextFreeY(d),w:LW-140,text};d.sh.items.push(it);d.classList.remove('empty');
+  pushUndo(d.n);const it={type:'text',x:100,y:nextFreeY(d),w:LW-140,text};if(S.tsize!==TS_DEF)it.fs=S.tsize;d.sh.items.push(it);d.classList.remove('empty');
   const el=makeItem(it);d.querySelector('.items').appendChild(el);setActive(d);touch();
 }
 
@@ -952,7 +972,7 @@ ws.addEventListener('pointerdown',e=>{
   if(t==='text'&&e.button===0){
     e.preventDefault();const p=toLogical(d,e);pushUndo(d.n);
     let x=Math.round(p.x);if(S.paper==='lines'&&x<100)x=100;
-    const it={type:'text',x,y:snapY(p.y),w:Math.max(160,LW-x-40),text:''};if(LW-x<180){it.x=LW-200;it.w=180}
+    const it={type:'text',x,y:snapY(p.y),w:Math.max(160,LW-x-40),text:''};if(LW-x<180){it.x=LW-200;it.w=180}if(S.tsize!==TS_DEF)it.fs=S.tsize;
     d.sh.items.push(it);d.classList.remove('empty');const el=makeItem(it);d.querySelector('.items').appendChild(el);setTimeout(()=>editText(el));
   }
 });
@@ -995,7 +1015,7 @@ document.addEventListener('paste',e=>{
 });
 
 function curRow(){if(S.active&&S.active.isConnected){const r=S.active.closest('.row'),b=r.getBoundingClientRect();if(b.bottom>0&&b.top<innerHeight)return r}return rowEl(S.cur)}
-function setTool(t){commitFloat();S.tool=t;document.body.dataset.tool=t;$$('#tools [data-tool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));$('#shape').hidden=t!=='shape';setPref('tool',t);showColor();if(t!=='select')selItem(null)}
+function setTool(t){commitFloat();S.tool=t;document.body.dataset.tool=t;$$('#tools [data-tool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));$('#shape').hidden=t!=='shape';setPref('tool',t);showColor();if(t!=='select')selItem(null);tsUI()}
 function setShape(s){S.shape=SHAPES.includes(s)?s:'line';$('#shape').value=S.shape;setPref('shape',S.shape)}
 $('#shape').value=S.shape;$('#shape').addEventListener('change',e=>{setShape(e.target.value);e.target.blur()});
 function showColor(){const c=S.tool==='marker'?S.mcolor:S.color;$$('.sw').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c));$('#color').value=c}
@@ -1206,6 +1226,7 @@ document.addEventListener('keydown',e=>{
   if(!S.doc||$('#expDlg').open)return;
   const k=e.key,lk=k.toLowerCase(),mod=e.ctrlKey||e.metaKey;
   if(mod&&lk==='s'){e.preventDefault();if(e.shiftKey)linkNotesFile();else saveShortcut();return}
+  if(mod&&e.shiftKey&&['>','<','.',','].includes(k)&&(textTarget()||S.tool==='text')){e.preventDefault();stepText(k==='>'||k==='.'?1:-1);return}
   const tg=e.target;if(tg.isContentEditable||/INPUT|TEXTAREA|SELECT/.test(tg.tagName))return;
   if(mod&&lk==='z'){e.preventDefault();undo(e.shiftKey);return}
   if(mod&&lk==='y'){e.preventDefault();undo(true);return}
@@ -1226,6 +1247,7 @@ document.addEventListener('keydown',e=>{
   const map={v:'select',t:'text',p:'pen',h:'marker',e:'eraser',s:'snip'};if(map[lk]){setTool(map[lk]);return}
   if(lk==='i'){pickImage();return}
   if(/^[1-6]$/.test(k)){setColor(COLORS[+k-1]);return}
+  if((k==='['||k===']')&&textTarget()){stepText(k===']'?1:-1);return}
   if(k==='['||k===']'){S.size=Math.max(1,Math.min(12,S.size+(k===']'?1:-1)));$('#size').value=S.size;setPref('size',S.size);setStatus('Pen size '+S.size);return}
   if(lk==='n'){const r=curRow();if(r&&r.built){addLeaf(r);setStatus('Note page added. Scroll right or press → to see it.')}return}
   if(k==='ArrowRight'||k==='ArrowLeft'){const r=curRow();if(r&&r.built){e.preventDefault();goLeaf(r,leafIdx(r)+(k==='ArrowRight'?1:-1),true)}return}

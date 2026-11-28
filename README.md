@@ -23,6 +23,7 @@ Taking notes on a PDF is easy on a tablet and awkward on a laptop. PDF Notes giv
 - Ruled paper like a school notebook (grid and blank paper too)
 - Pen and highlighter with colours and sizes, plus an eraser. Pen pressure works with a stylus
 - Text boxes that sit on the lines, with maths written in LaTeX: `$x^2$`, `$$\int_0^1 f(x)\,dx$$`
+- Text in any size: **A− / A+** in the tool bar, before, while or after typing
 - **Shapes** (`L`): line, arrow, rectangle and ellipse. Hold Shift with the Pen or Marker for a straight line
 - **Lasso**: with the Select tool, drag a loop around ink to move, resize or delete just that part
 - Paste, drop or insert images, then move and resize them
@@ -68,6 +69,7 @@ Taking notes on a PDF is easy on a tablet and awkward on a laptop. PDF Notes giv
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | `Ctrl+S` | Save notes next to the PDF (asks where the first time, then just saves) |
 | `Ctrl+Shift+S` | Save notes as a different file |
+| `Ctrl+Shift+<` / `>` | Smaller / bigger text (or `[` `]` with a text box selected) |
 | `L` | Shapes (press again to switch: line, arrow, rectangle, ellipse) |
 | `Shift` + draw | Straight line with Pen or Marker; with Shape, squares, circles and 15° angles |
 | `V` + drag | Lasso ink to move, resize or delete it |
