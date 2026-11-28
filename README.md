@@ -15,17 +15,25 @@ Taking notes on a PDF is easy on a tablet and awkward on a laptop. PDF Notes giv
 - Highlight text: select it and choose **Highlight**, or just select it with the Marker tool on
 - **Copy** or **Add to notes** straight from your selection
 - **Snip** any part of a page into your notes. Its text stays selectable and searchable
-- **OCR** for scanned pages with no text layer (German + English; see [Limits](#limits))
+- **OCR** for scanned pages with no text layer, one page at a time or the whole book at once with **File → Read all scanned pages** (German + English; see [Limits](#limits))
+- **Bookmark** pages with ☆ or `B`
+- **Night reading** (`D`) turns PDF pages dark with light text
 
 **On the note pages**
 - Ruled paper like a school notebook (grid and blank paper too)
 - Pen and highlighter with colours and sizes, plus an eraser. Pen pressure works with a stylus
 - Text boxes that sit on the lines, with maths written in LaTeX: `$x^2$`, `$$\int_0^1 f(x)\,dx$$`
+- **Shapes** (`L`): line, arrow, rectangle and ellipse. Hold Shift with the Pen or Marker for a straight line
+- **Lasso**: with the Select tool, drag a loop around ink to move, resize or delete just that part
 - Paste, drop or insert images, then move and resize them
 - Add extra note pages **beside** the current one and scroll sideways to them
 
 **Everywhere**
 - Search across the book's text and your own notes
+- **Sidebar** (`C`) with the PDF's table of contents, page thumbnails, and a list of bookmarked pages and pages with notes
+- **Export as PDF with notes**: each page beside its notes, ready to print or share
+- Drag the divider between the page and the notes to give either side more room (double-click to reset)
+- **Focus mode** (`F`) hides the tool bar
 - Undo / redo for everything, including highlights
 - Autosave after every change, in your browser and in a notes file on your computer
 - Install it as an app and open PDFs with **right-click → Open with → PDF Notes**. It works offline
@@ -60,7 +68,14 @@ Taking notes on a PDF is easy on a tablet and awkward on a laptop. PDF Notes giv
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | `Ctrl+S` | Save notes next to the PDF (asks where the first time, then just saves) |
 | `Ctrl+Shift+S` | Save notes as a different file |
-| `Delete` | Remove the selected text box or image |
+| `L` | Shapes (press again to switch: line, arrow, rectangle, ellipse) |
+| `Shift` + draw | Straight line with Pen or Marker; with Shape, squares, circles and 15° angles |
+| `V` + drag | Lasso ink to move, resize or delete it |
+| `B` | Bookmark this page |
+| `C` | Sidebar: contents, pages, marked |
+| `D` | Night reading for PDF pages |
+| `F` | Focus mode |
+| `Delete` | Remove the selected text box, image or lassoed ink |
 | `G` | Go to a page |
 | `/` or `Ctrl+F` | Search |
 | `+` `−` | Zoom in / out |
@@ -115,10 +130,10 @@ Libraries load from the jsDelivr CDN and are cached for offline use. Drawing use
 - OCR doesn't work when the app is embedded somewhere that blocks downloads, such as a claude.ai artifact. It works on GitHub Pages or when you open the file directly.
 - Notes don't sync between devices by themselves. Keep the notes file in a synced folder, or carry it over.
 - Installing, "Open with" and the auto-saved file only work in Chrome or Edge, served over https.
-- No "export as PDF with notes" yet.
+- In the exported PDF, the book pages are pictures, so their text isn't selectable there. Text you typed in your notes stays selectable.
+- The lasso picks up ink only. Select text boxes and images by clicking them.
 
 ## Ideas for later
 
-- Export the PDF and notes side by side as one PDF
-- Shapes and straight-line tools
-- Run OCR on all scanned pages at once
+- Lasso that also picks up text boxes and images
+- Pen presets you can switch between quickly
