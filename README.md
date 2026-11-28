@@ -27,17 +27,24 @@ Taking notes on a PDF is easy on a tablet and awkward on a laptop. PDF Notes giv
 **Everywhere**
 - Search across the book's text and your own notes
 - Undo / redo for everything, including highlights
-- Autosave in your browser. It reopens the PDF at the page where you stopped
-- Save your notes to a file and load them back, as a backup or to move them to another computer
+- Autosave after every change, in your browser and in a notes file on your computer
+- Install it as an app and open PDFs with **right-click → Open with → PDF Notes**. It works offline
+- Reopens each PDF at the page where you stopped
 - Keyboard shortcuts for everything (see below)
 
 ## Getting started
 
-**Use it online:** open the GitHub Pages link for this repo (see [Hosting](#hosting-on-github-pages)).
+1. Open the app's GitHub Pages link (see [Hosting](#hosting-on-github-pages)) in **Chrome or Edge**.
+2. Click **Open a PDF**, or drag one onto the page.
+3. Click **Save notes to a file** (top left) and choose where to keep your notes, for example next to the PDF. From then on every change is saved to that file automatically.
 
-**Use it offline:** download `index.html` and open it in Chrome, Edge or Firefox. That's it. There's no build step and nothing to install. (It still needs an internet connection the first time, to load its libraries.)
+### Install it as an app, then open PDFs straight from your computer
 
-Then click **Open a PDF**, or drag one onto the page.
+1. On the start screen click **Install as an app**, or use the install icon in the address bar.
+2. Now right-click any PDF on your computer, choose **Open with**, then **PDF Notes**. On Windows you can also make it the default app for PDFs.
+3. The installed app works offline too.
+
+> "Open with" and the auto-saved notes file need Chrome or Edge on a computer, and the app has to be served over https (GitHub Pages is fine). In other browsers everything else still works, and you can back up notes with **File → Download a copy of my notes**.
 
 ## Keyboard shortcuts
 
@@ -56,12 +63,23 @@ Then click **Open a PDF**, or drag one onto the page.
 | `+` `−` | Zoom in / out |
 | `Esc` | Deselect, close menus |
 
-## Your data
+## Where your notes are saved
 
-Everything stays on your computer. The PDF and your notes are stored in your browser (IndexedDB) and are never uploaded anywhere. Because of that:
-- Notes are tied to one browser on one computer. Use **File → Save notes file** to back them up or move them.
-- Clearing your browser's site data deletes them. Keep a notes file if they matter to you.
-- The app matches notes to the PDF itself, not its file name, so renaming the PDF is fine.
+Your notes are saved in up to two places, both on your own computer. Nothing is ever uploaded.
+
+| Where | What | When |
+|---|---|---|
+| **Browser storage** (IndexedDB) | Your notes, highlights and a copy of the PDF | Instantly, after every change |
+| **Your notes file** (`<book>.notes.json`) | Your notes and highlights | After every change, once you've clicked **Save notes to a file** |
+
+- **The notes file is the safe copy.** It survives clearing the browser, reinstalling, or switching computers. Keep it next to the PDF, or in a synced folder like OneDrive or Google Drive.
+- **When you reopen a PDF,** the app compares the two copies and uses whichever is newer.
+- **After a browser restart** Chrome may ask once to allow saving to the file again. Click **Reconnect notes file** (top left).
+- **To get your notes back** after clearing the browser, or on another computer: open the PDF, then **File → Load notes file** and pick the `.notes.json`. It reconnects, and auto-saving carries on.
+- Notes are matched to the PDF's contents, not its name, so renaming or moving the PDF is fine.
+- The app asks the browser to keep its storage permanent, so it isn't cleared automatically when the disk is full.
+
+**What's in the notes file?** Plain JSON: your text boxes, your drawings (as PNG images), your snips and your highlights, grouped by page.
 
 ## Hosting on GitHub Pages
 
@@ -71,7 +89,15 @@ Everything stays on your computer. The PDF and your notes are stored in your bro
 
 ## How it works
 
-It's a single `index.html` file with plain HTML, CSS and JavaScript, and no framework or build step.
+Plain HTML, CSS and JavaScript, with no framework or build step.
+
+```
+index.html             the whole app
+manifest.webmanifest   makes it installable, and registers it for .pdf files ("Open with")
+sw.js                  service worker: caches the app and libraries so it works offline
+icons/                 app icons
+docs/screenshot.png    the picture above
+```
 
 | Part | Library |
 |---|---|
@@ -79,17 +105,17 @@ It's a single `index.html` file with plain HTML, CSS and JavaScript, and no fram
 | Maths in text boxes | [KaTeX](https://katex.org/) (rendered as MathML) |
 | OCR for scanned pages | [Tesseract.js](https://tesseract.projectnaptha.com/) |
 
-Libraries load from the jsDelivr CDN. Drawing uses HTML canvas, and notes are saved as JSON in IndexedDB.
+Libraries load from the jsDelivr CDN and are cached for offline use. Drawing uses HTML canvas. Notes are saved as JSON in IndexedDB, and to your notes file through the [File System Access API](https://developer.mozilla.org/docs/Web/API/File_System_API). "Open with" uses the [File Handling API](https://developer.chrome.com/docs/capabilities/web-apis/file-handling).
 
 ## Limits
 
 - OCR doesn't work when the app is embedded somewhere that blocks downloads, such as a claude.ai artifact. It works on GitHub Pages or when you open the file directly.
-- Notes don't sync between devices yet. Use the notes file to move them.
+- Notes don't sync between devices by themselves. Keep the notes file in a synced folder, or carry it over.
+- Installing, "Open with" and the auto-saved file only work in Chrome or Edge, served over https.
 - No "export as PDF with notes" yet.
 
 ## Ideas for later
 
 - Export the PDF and notes side by side as one PDF
-- Sync through a cloud folder
 - Shapes and straight-line tools
 - Run OCR on all scanned pages at once

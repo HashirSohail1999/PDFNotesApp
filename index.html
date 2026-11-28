@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF Notes</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2747c9">
+<link rel="icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -142,6 +145,14 @@ body[data-tool=snip] .textLayer,body[data-tool=snip] .ocrLayer,body[data-tool=sn
 #selbar{position:fixed;z-index:35;display:flex;gap:2px;background:var(--ink);border-radius:10px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 #selbar button{background:none;border:0;color:var(--bar);font-size:14px;padding:6px 10px;border-radius:7px;min-height:36px}
 #selbar button:hover{background:rgba(127,127,127,.3)}
+#fileBtn{border:1px solid var(--line)!important;font-size:13px!important;max-width:26ch;overflow:hidden;text-overflow:ellipsis}
+#fileBtn.warn{border-color:#c77700!important;color:#a35f00;background:light-dark(#fff4e0,#3a2a10)!important}
+#fileBtn.ok{color:light-dark(#1d7a44,#7fd6a3)}
+.install{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px;font-size:14px;color:var(--muted)}
+.ghost{background:none;color:var(--accent);border:1px solid var(--accent)}
+.where{margin-top:20px;font-size:14px;color:var(--muted);max-width:40em}
+.where summary{cursor:pointer;color:var(--ink);font-weight:500}
+.where p{margin:8px 0 0}
 #status{position:fixed;left:16px;bottom:16px;z-index:40;background:var(--ink);color:var(--bar);padding:8px 14px;border-radius:10px;font-size:14px;max-width:min(520px,calc(100vw - 32px));opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s;pointer-events:none}
 #status.show{opacity:1;transform:none}
 #status.err{background:#b3261e;color:#fff}
@@ -157,7 +168,13 @@ body[data-tool=snip] .textLayer,body[data-tool=snip] .ocrLayer,body[data-tool=sn
       <h1>Notes beside every page</h1>
       <p>Open a PDF. Each page shows on the left with text you can select, highlight, copy and search. On the right is a ruled note page to write, draw, type maths and paste images on. Need more room? Add note pages and scroll sideways to them.</p>
       <div id="drop" class="drop"><button id="openBtn" class="primary">Open a PDF</button><span>or drop it here</span></div>
-      <p class="small" style="margin-top:14px">Your PDF and notes stay in this browser. Nothing is uploaded.</p>
+      <p class="small" style="margin-top:14px">Your PDF and notes stay on your computer. Nothing is uploaded.</p>
+      <div class="install" id="installRow" hidden><button id="installBtn" class="primary ghost">Install as an app</button><span>Then right-click any PDF on your computer → Open with → PDF Notes.</span></div>
+      <p class="install" id="openWithTip" hidden>Installed. Right-click any PDF on your computer → Open with → PDF Notes.</p>
+      <details class="where"><summary>Where are my notes saved?</summary>
+        <p>Every change is saved straight away in this browser's own storage on your computer (IndexedDB). It stays there when you close the tab or restart.</p>
+        <p>For extra safety, click "Save notes to a file" after opening a PDF. The app then also writes your notes to a .notes.json file you choose, for example next to the PDF, and keeps it updated after every change. If the browser storage is ever cleared, use File → Load notes file and pick that file to get everything back.</p>
+      </details>
     </div>
     <svg class="art" viewBox="0 0 440 300" role="img" aria-label="A PDF page with a ruled note page beside it">
       <rect x="24" y="30" width="180" height="250" rx="3" fill="#000" opacity=".08"/>
@@ -185,12 +202,15 @@ body[data-tool=snip] .textLayer,body[data-tool=snip] .ocrLayer,body[data-tool=sn
     <details class="menu" id="filemenu"><summary>File</summary>
       <div class="pop">
         <button id="mOpen">Open another PDF</button>
-        <button id="mSave">Save notes file</button>
+        <button id="mLink" hidden>Auto-save notes to a file…</button>
+        <button id="mSave">Download a copy of my notes</button>
         <button id="mLoad">Load notes file</button>
+        <button id="mInstall" hidden>Install as an app</button>
         <button id="mClose">Close this PDF</button>
       </div>
     </details>
     <span id="docname"></span>
+    <button id="fileBtn" hidden></button>
     <div class="grp" role="group" aria-label="Tools" id="tools">
       <button data-tool="select" title="Select, move, resize and delete things">Select<kbd>V</kbd></button>
       <button data-tool="text" title="Click a note page to type. Use $...$ for maths">Text<kbd>T</kbd></button>
@@ -257,7 +277,7 @@ let stT;
 function setStatus(msg,err){const el=$('#status');el.textContent=msg;el.className='show'+(err?' err':'');clearTimeout(stT);stT=setTimeout(()=>el.className=err?'err':'',err?6000:1800)}
 
 let dbp=null;
-function idb(){if(!dbp)dbp=new Promise((res,rej)=>{try{const r=indexedDB.open('pdfnotes',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('docs',{keyPath:'fp'});d.createObjectStore('files')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return dbp}
+function idb(){if(!dbp)dbp=new Promise((res,rej)=>{try{const r=indexedDB.open('pdfnotes',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('docs'))d.createObjectStore('docs',{keyPath:'fp'});if(!d.objectStoreNames.contains('files'))d.createObjectStore('files');if(!d.objectStoreNames.contains('handles'))d.createObjectStore('handles')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return dbp}
 async function tx(store,mode,fn){const d=await idb();return new Promise((res,rej)=>{const t=d.transaction(store,mode);const r=fn(t.objectStore(store));t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
 const dbGet=(st,k)=>tx(st,'readonly',s=>s.get(k));
 const dbPut=(st,v,k)=>tx(st,'readwrite',s=>k===undefined?s.put(v):s.put(v,k));
@@ -266,7 +286,44 @@ const dbAll=st=>tx(st,'readonly',s=>s.getAll());
 
 let saveT;
 function touch(){if(!S.doc)return;S.doc.updated=Date.now();clearTimeout(saveT);saveT=setTimeout(saveNow,700)}
-async function saveNow(){if(!S.doc)return;try{await dbPut('docs',S.doc)}catch(e){setStatus('Could not save in this browser. Use File → Save notes file.',true)}}
+async function saveNow(){
+  if(!S.doc)return;let ok=true;try{await dbPut('docs',S.doc)}catch(e){ok=false}
+  if(S.fh&&S.fhOk)await writeFile();
+  if(!ok&&!(S.fh&&S.fhOk))setStatus('Could not save in this browser. Click "Save notes to a file" to keep your notes safe.',true);
+  updateSaveUI();
+}
+/* notes file on the computer (File System Access API; Chrome and Edge, top-level page only) */
+const topLevel=(()=>{try{return window.self===window.top}catch(e){return false}})();
+const canFS=topLevel&&'showSaveFilePicker' in window;
+const exportObj=()=>Object.assign({app:'pdf-notes',v:2},S.doc);
+let wq=Promise.resolve();
+function writeFile(){const h=S.fh,data=JSON.stringify(exportObj());wq=wq.then(async()=>{if(!h||S.fh!==h||!S.fhOk)return;try{const w=await h.createWritable();await w.write(data);await w.close()}catch(e){S.fhOk=false;updateSaveUI();setStatus('Lost access to the notes file. Click "Reconnect notes file".',true)}});return wq}
+function normDoc(o){return{fp:o.fp,name:S.name||String(o.name||'PDF'),pages:o.pages||{},ocr:o.ocr||{},hl:o.hl||{},last:+o.last||1,updated:+o.updated||Date.now()}}
+function rerenderAll(){$$('.row').forEach(r=>{if(r.built){renderSheets(r);drawOcr(r);drawHl(r)}})}
+async function syncFromFile(){try{const f=await S.fh.getFile();if(!f.size)return false;const o=JSON.parse(await f.text());if(o&&o.fp===S.fp&&typeof o.pages==='object'&&(+o.updated||0)>(+S.doc.updated||0)){S.doc=normDoc(o);return true}}catch(e){}return false}
+function updateSaveUI(){
+  const b=$('#fileBtn');$('#mLink').hidden=!canFS;if(!canFS||!S.doc){b.hidden=true;return}b.hidden=false;
+  if(!S.fh){b.className='warn';b.textContent='Save notes to a file';b.title='Also keep your notes in a file on your computer, updated after every change'}
+  else if(!S.fhOk){b.className='warn';b.textContent='Reconnect notes file';b.title='Click to let the app keep saving to '+S.fh.name}
+  else{b.className='ok';b.textContent='✓ Saved to '+S.fh.name;b.title='Every change is saved to this file automatically. Click to pick a different file.'}
+}
+async function linkNotesFile(){
+  if(!S.doc)return;
+  try{
+    const h=await showSaveFilePicker({suggestedName:(S.name.replace(/\.pdf$/i,'')||'notes')+'.notes.json',types:[{description:'PDF Notes file',accept:{'application/json':['.json']}}]});
+    S.fh=h;S.fhOk=true;try{await dbPut('handles',h,S.fp)}catch(e){}
+    await writeFile();updateSaveUI();if(S.fhOk)setStatus('Done. Every change now also saves to '+h.name);
+  }catch(e){if(e&&e.name!=='AbortError')setStatus("Couldn't use a file here. Use File → Download a copy instead.",true)}
+}
+async function reconnect(){
+  try{const p=await S.fh.requestPermission({mode:'readwrite'});
+    if(p==='granted'){S.fhOk=true;if(await syncFromFile())rerenderAll();await saveNow();setStatus('Notes file reconnected')}
+    else setStatus('The app needs permission to keep saving to that file.',true);
+  }catch(e){S.fh=null;setStatus("Couldn't reach that file. Pick it again with Save notes to a file.",true)}
+  updateSaveUI();
+}
+$('#fileBtn').addEventListener('click',()=>{if(S.fh&&!S.fhOk)reconnect();else linkNotesFile()});
+$('#mLink').addEventListener('click',()=>{$('#filemenu').open=false;linkNotesFile()});
 
 const newSheet=()=>({id:Math.random().toString(36).slice(2,9),ink:null,items:[]});
 const sheetsOf=n=>S.doc.pages[n]||(S.doc.pages[n]=[newSheet()]);
@@ -284,7 +341,10 @@ async function openBytes(buf,name,fromStore){
   closeDoc(true);
   S.pdf=pdf;S.name=name;S.fp=pdf.fingerprints[0];S.text={};S.undo=[];S.redo=[];S.query='';$('#q').value='';
   let doc=null;try{doc=await dbGet('docs',S.fp)}catch(e){}
-  S.doc=doc||{fp:S.fp,name,pages:{},ocr:{},hl:{},updated:Date.now()};S.doc.name=name;S.doc.ocr=S.doc.ocr||{};S.doc.hl=S.doc.hl||{};
+  S.doc=doc||{fp:S.fp,name,pages:{},ocr:{},hl:{},updated:0};S.doc.name=name;S.doc.ocr=S.doc.ocr||{};S.doc.hl=S.doc.hl||{};
+  S.fh=null;S.fhOk=false;
+  if(canFS){try{const h=await dbGet('handles',S.fp);if(h){S.fh=h;if(await h.queryPermission({mode:'readwrite'})==='granted'){S.fhOk=true;if(await syncFromFile()&&!doc)doc=S.doc}}}catch(e){S.fh=null}}
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
   if(!fromStore){try{await dbPut('files',buf,S.fp)}catch(e){setStatus('This PDF is too big to keep in the browser. Your notes are still saved; just open the PDF again next time.',true)}}
   saveNow();
   $('#start').hidden=true;$('#app').hidden=false;$('#docname').textContent=name;$('#docname').title=name;$('#pgcount').textContent=pdf.numPages;
@@ -294,12 +354,15 @@ async function openBytes(buf,name,fromStore){
   const last=Math.min(pdf.numPages,S.doc.last||1);
   if(last>1){const go=()=>{const r=rowEl(last);if(r)r.scrollIntoView({block:'start'})};go();setTimeout(go,500);setStatus('Welcome back. Opened at page '+last)}
   else setStatus(doc?'Welcome back. Your notes are loaded.':'Opened '+pdf.numPages+' pages');
+  updateSaveUI();
+  if(canFS&&S.fh&&!S.fhOk)setTimeout(()=>setStatus('Click "Reconnect notes file" (top left) so changes keep going to '+S.fh.name),2000);
+  else if(canFS&&!S.fh)setTimeout(()=>setStatus('Tip: click "Save notes to a file" so your notes are never lost.'),2000);
   indexText(pdf);
 }
 function closeDoc(silent){
   rowIO.disconnect();curIO.disconnect();
   if(S.pdf){try{S.pdf.destroy()}catch(e){}}
-  S.pdf=null;S.doc=null;S.active=null;S.sel=null;$('#ws').innerHTML='';$('#results').hidden=true;$('#selbar').hidden=true;
+  S.pdf=null;S.doc=null;S.active=null;S.sel=null;S.fh=null;S.fhOk=false;updateSaveUI();$('#ws').innerHTML='';$('#results').hidden=true;$('#selbar').hidden=true;
   if(!silent){$('#app').hidden=true;$('#start').hidden=false;renderRecent()}
 }
 
@@ -698,16 +761,24 @@ async function exportNotes(){
   if(dl){try{await dl.save({filename,data});setStatus('Notes file saved');return}catch(e){try{await dl.save({filename,data:new Blob([data],{type:'application/json'})});setStatus('Notes file saved');return}catch(e2){setStatus('The save was cancelled or blocked.',true);return}}}
   try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=filename;document.body.appendChild(a);a.click();a.remove();setStatus('Notes file saved')}catch(e){setStatus('This browser blocked the download.',true)}
 }
-async function importNotes(file){
+async function importNotes(file,handle){
   try{
     const o=JSON.parse(await file.text());if(!o||typeof o.fp!=='string'||typeof o.pages!=='object')throw 0;
     const doc={fp:o.fp,name:String(o.name||'PDF'),pages:o.pages,ocr:o.ocr||{},hl:o.hl||{},last:+o.last||1,updated:Date.now()};
-    if(S.doc&&doc.fp===S.fp){doc.name=S.name;S.doc=doc;S.undo=[];S.redo=[];await saveNow();$$('.row').forEach(r=>{if(r.built){renderSheets(r);drawOcr(r);drawHl(r)}});setStatus('Notes loaded')}
+    if(handle){try{await dbPut('handles',handle,doc.fp)}catch(e){}}
+    if(S.doc&&doc.fp===S.fp){doc.name=S.name;S.doc=doc;S.undo=[];S.redo=[];if(handle){S.fh=handle;S.fhOk=(await handle.queryPermission({mode:'readwrite'}))==='granted'}await saveNow();$$('.row').forEach(r=>{if(r.built){renderSheets(r);drawOcr(r);drawHl(r)}});setStatus('Notes loaded')}
     else{await dbPut('docs',doc);setStatus(`Notes for "${doc.name}" saved. Open that PDF to see them.`);if(!S.doc)renderRecent()}
   }catch(e){setStatus("That doesn't look like a notes file from this app.",true)}
 }
 $('#mSave').addEventListener('click',exportNotes);
-$('#mLoad').addEventListener('click',()=>{$('#filemenu').open=false;$('#jsonIn').click()});
+$('#mLoad').addEventListener('click',async()=>{
+  $('#filemenu').open=false;
+  if(!canFS){$('#jsonIn').click();return}
+  try{const [h]=await showOpenFilePicker({types:[{description:'PDF Notes file',accept:{'application/json':['.json']}}]});
+    try{await h.requestPermission({mode:'readwrite'})}catch(e){}
+    importNotes(await h.getFile(),h);
+  }catch(e){if(e&&e.name!=='AbortError')$('#jsonIn').click()}
+});
 $('#jsonIn').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)importNotes(f)});
 $('#mOpen').addEventListener('click',()=>{$('#filemenu').open=false;$('#pdfIn').click()});
 $('#mClose').addEventListener('click',async()=>{$('#filemenu').open=false;clearTimeout(saveT);await saveNow();closeDoc(false)});
@@ -737,6 +808,15 @@ $('#recent').addEventListener('click',async e=>{
 function measureBar(){const h=$('#bar').offsetHeight;if(h)document.documentElement.style.setProperty('--barh',h+'px')}
 new ResizeObserver(measureBar).observe($('#bar'));
 addEventListener('beforeunload',()=>{if(S.doc){clearTimeout(saveT);saveNow()}});
+/* installable app: offline cache, Open with → PDF Notes */
+if('serviceWorker' in navigator&&topLevel&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+if('launchQueue' in window){launchQueue.setConsumer(async p=>{if(!p.files||!p.files.length)return;try{openFile(await p.files[0].getFile())}catch(e){setStatus("Couldn't open that file.",true)}})}
+let installEv=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEv=e;$('#installRow').hidden=false;$('#mInstall').hidden=false});
+async function install(){if(!installEv){setStatus('Use the install icon in the address bar, or the browser menu → Install PDF Notes.');return}installEv.prompt();const r=await installEv.userChoice;installEv=null;$('#installRow').hidden=true;$('#mInstall').hidden=true;if(r.outcome==='accepted')setStatus('Installed. Right-click a PDF → Open with → PDF Notes')}
+$('#installBtn').addEventListener('click',install);$('#mInstall').addEventListener('click',()=>{$('#filemenu').open=false;install()});
+addEventListener('appinstalled',()=>{$('#installRow').hidden=true;$('#openWithTip').hidden=false});
+if(matchMedia('(display-mode: standalone)').matches)$('#openWithTip').hidden=false;
 setTool(S.tool);renderRecent();
 pdfReady.then(l=>{if(!l)setStatus('The PDF reader could not load. Check your internet connection and reload.',true)});
 }
