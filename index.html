@@ -290,9 +290,7 @@ dialog input[type=number]{width:5em;border:1px solid var(--line);border-radius:6
         <button id="mLink" hidden>Save notes as…<kbd>Ctrl+Shift+S</kbd></button>
         <button id="mSave">Download a copy of my notes</button>
         <button id="mLoad">Load notes file</button>
-        <button id="mExport">Export as PDF with notes…</button>
-        <button id="mOcrAll" title="Run OCR on every page that has no text, so the whole book becomes searchable">Read all scanned pages (OCR)</button>
-        <button id="mInstall" hidden>Install as an app</button>
+        <button id="mExport">Export as PDF with notes…</button>        <button id="mInstall" hidden>Install as an app</button>
         <button id="mClose">Close this PDF</button>
       </div>
     </details>
@@ -513,7 +511,6 @@ async function openBytes(buf,name,fromStore,pdfH){
 }
 function closeDoc(silent){
   rowIO.disconnect();curIO.disconnect();
-  if(S.ocrRun)S.ocrRun.stop=true;
   S.float=null;resetSide();
   if(S.pdf){try{S.pdf.destroy()}catch(e){}}
   S.pdf=null;S.doc=null;S.active=null;S.sel=null;S.fh=null;S.fhOk=false;S.pdfH=null;updateSaveUI();$('#ws').innerHTML='';$('#results').hidden=true;$('#selbar').hidden=true;
@@ -590,45 +587,17 @@ function drawHl(r){
 }
 function markHits(r){const q=S.query;r.querySelectorAll('.textLayer span,.ocrLayer span').forEach(s=>s.classList.toggle('hit',!!q&&s.textContent.toLowerCase().includes(q)))}
 
-const OCR_FAIL="OCR can't run in this view. Open the app from a normal website or the downloaded file to use it.";
-async function ocrPage(pdf,n){
-  if(!window.Tesseract)throw new Error('nolib');
-  if(!S.ocrWorker)S.ocrWorker=await Tesseract.createWorker(['deu','eng']);
-  const page=await pdf.getPage(n);
-  const vp=page.getViewport({scale:2.5});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
-  await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
-  const {data}=await S.ocrWorker.recognize(c);
-  return(data.lines||[]).filter(l=>l.text.trim()&&l.confidence>25).map(l=>({t:l.text.trim(),x:l.bbox.x0/c.width,y:l.bbox.y0/c.height,w:(l.bbox.x1-l.bbox.x0)/c.width,h:(l.bbox.y1-l.bbox.y0)/c.height}));
-}
-function ocrDone(n,lines){S.doc.ocr[n]=lines;touch();const r=rowEl(n);if(r&&r.built){drawOcr(r);const b=r.querySelector('.ocrb');if(b)b.hidden=true}}
 async function runOcr(r){
-  const n=+r.dataset.n,b=r.querySelector('.ocrb'),pdf=S.pdf;b.disabled=true;b.textContent='Reading page…';
-  try{const lines=await ocrPage(pdf,n);if(S.pdf!==pdf)return;ocrDone(n,lines);setStatus(`Page ${n}: found ${lines.length} lines of text`)}
-  catch(e){b.disabled=false;b.textContent='Find text (OCR)';setStatus(OCR_FAIL,true);S.ocrWorker=null}
-}
-/* OCR every page that has no text layer */
-function updOcrBtn(){$('#mOcrAll').textContent=S.ocrRun?'Stop reading scanned pages':'Read all scanned pages (OCR)'}
-async function ocrAll(){
-  if(S.ocrRun){S.ocrRun.stop=true;setStatus('Stopping after this page…');return}
-  const pdf=S.pdf,run={stop:false};if(!pdf)return;S.ocrRun=run;updOcrBtn();let done=0;
+  const n=+r.dataset.n,b=r.querySelector('.ocrb');b.disabled=true;b.textContent='Reading page…';
   try{
-    setStatus('Looking for scanned pages…',false,true);
-    const todo=[];
-    for(let n=1;n<=pdf.numPages;n++){
-      if(run.stop||S.pdf!==pdf){setStatus('Stopped.');return}
-      if(S.text[n]==null){try{const p=await pdf.getPage(n);const tc=await p.getTextContent();S.text[n]=tc.items.map(i=>i.str).join(' ').replace(/\s+/g,' ').trim()}catch(e){S.text[n]=''}}
-      if(S.text[n].length<20&&!(S.doc.ocr[n]&&S.doc.ocr[n].length))todo.push(n);
-    }
-    if(!todo.length){setStatus('Every page already has text, so there is nothing to read.');return}
-    for(const n of todo){
-      if(run.stop||S.pdf!==pdf)break;
-      setStatus(`Reading scanned page ${n} (${done+1} of ${todo.length})… File → Stop to cancel`,false,true);
-      const lines=await ocrPage(pdf,n);if(S.pdf!==pdf)return;ocrDone(n,lines);done++;
-    }
-    setStatus(run.stop?`Stopped. Read ${done} of ${todo.length} scanned pages.`:`Done. Read ${done} scanned pages, and they're searchable now.`);
-    if(S.query)search(S.query);
-  }catch(e){setStatus(OCR_FAIL,true);S.ocrWorker=null}
-  finally{if(S.ocrRun===run)S.ocrRun=null;updOcrBtn()}
+    if(!window.Tesseract)throw new Error('nolib');
+    if(!S.ocrWorker)S.ocrWorker=await Tesseract.createWorker(['deu','eng']);
+    const vp=r.page.getViewport({scale:2.5});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+    await r.page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+    const {data}=await S.ocrWorker.recognize(c);
+    const lines=(data.lines||[]).filter(l=>l.text.trim()&&l.confidence>25).map(l=>({t:l.text.trim(),x:l.bbox.x0/c.width,y:l.bbox.y0/c.height,w:(l.bbox.x1-l.bbox.x0)/c.width,h:(l.bbox.y1-l.bbox.y0)/c.height}));
+    S.doc.ocr[n]=lines;touch();b.hidden=true;if(r.isConnected)drawOcr(r);setStatus(`Page ${n}: found ${lines.length} lines of text`);
+  }catch(e){b.disabled=false;b.textContent='Find text (OCR)';setStatus("OCR can't run in this view. Open the app from a normal website or the downloaded file to use it.",true);S.ocrWorker=null}
 }
 
 /* note pages: a sideways strip of leaves per PDF page */
@@ -1086,8 +1055,6 @@ $('#vBm').addEventListener('click',viewAct(()=>toggleBm(S.cur)));
 $('#vNight').addEventListener('click',viewAct(()=>setNight(!document.body.classList.contains('night'))));
 $('#vFocus').addEventListener('click',viewAct(()=>setFocus(true)));
 $('#vSplit').addEventListener('click',viewAct(()=>{setSplit(.5,true);setStatus('Page and notes are back to half and half')}));
-$('#mOcrAll').addEventListener('click',()=>{$('#filemenu').open=false;ocrAll()});
-
 /* export as PDF with notes: builds a print-only copy of the pages beside their notes, then opens the print window */
 $('#mExport').addEventListener('click',()=>{
   $('#filemenu').open=false;if(!S.pdf)return;
