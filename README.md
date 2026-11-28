@@ -30,6 +30,7 @@ Taking notes on a PDF is easy on a tablet and awkward on a laptop. PDF Notes giv
 - Autosave after every change, in your browser and in a notes file on your computer
 - Install it as an app and open PDFs with **right-click → Open with → PDF Notes**. It works offline
 - Reopens each PDF at the page where you stopped
+- Themes: match your computer, Light, Dark, Sepia, Forest, Rose, Midnight, Mocha or High contrast
 - Keyboard shortcuts for everything (see below)
 
 ## Getting started
