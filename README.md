@@ -36,7 +36,7 @@ Taking notes on a PDF is easy on a tablet and awkward on a laptop. PDF Notes giv
 
 1. Open the app's GitHub Pages link (see [Hosting](#hosting-on-github-pages)) in **Chrome or Edge**.
 2. Click **Open a PDF**, or drag one onto the page.
-3. Click **Save notes to a file** (top left) and choose where to keep your notes, for example next to the PDF. From then on every change is saved to that file automatically.
+3. Press **Ctrl+S**. The save dialog opens in the PDF's folder with the name filled in (`Lecture 3.pdf` → `Lecture 3.pdfnotes`), so just click Save. From then on every change is saved to that file automatically.
 
 ### Install it as an app, then open PDFs straight from your computer
 
@@ -57,6 +57,8 @@ Taking notes on a PDF is easy on a tablet and awkward on a laptop. PDF Notes giv
 | `N` | Add a note page beside the current one |
 | `←` `→` | Previous / next note page |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
+| `Ctrl+S` | Save notes next to the PDF (asks where the first time, then just saves) |
+| `Ctrl+Shift+S` | Save notes as a different file |
 | `Delete` | Remove the selected text box or image |
 | `G` | Go to a page |
 | `/` or `Ctrl+F` | Search |
@@ -70,16 +72,16 @@ Your notes are saved in up to two places, both on your own computer. Nothing is 
 | Where | What | When |
 |---|---|---|
 | **Browser storage** (IndexedDB) | Your notes, highlights and a copy of the PDF | Instantly, after every change |
-| **Your notes file** (`<book>.notes.json`) | Your notes and highlights | After every change, once you've clicked **Save notes to a file** |
+| **Your notes file** (`<book>.pdfnotes`, next to the PDF) | Your notes and highlights | After every change, once you've pressed **Ctrl+S** the first time |
 
 - **The notes file is the safe copy.** It survives clearing the browser, reinstalling, or switching computers. Keep it next to the PDF, or in a synced folder like OneDrive or Google Drive.
 - **When you reopen a PDF,** the app compares the two copies and uses whichever is newer.
-- **After a browser restart** Chrome may ask once to allow saving to the file again. Click **Reconnect notes file** (top left).
-- **To get your notes back** after clearing the browser, or on another computer: open the PDF, then **File → Load notes file** and pick the `.notes.json`. It reconnects, and auto-saving carries on.
+- **After a browser restart** Chrome may ask once to allow saving to the file again. Press **Ctrl+S** or click **Reconnect notes file** (top left).
+- **To get your notes back** after clearing the browser, or on another computer: open the PDF, then **File → Load notes file** and pick the `.pdfnotes` file. It reconnects, and auto-saving carries on.
 - Notes are matched to the PDF's contents, not its name, so renaming or moving the PDF is fine.
 - The app asks the browser to keep its storage permanent, so it isn't cleared automatically when the disk is full.
 
-**What's in the notes file?** Plain JSON: your text boxes, your drawings (as PNG images), your snips and your highlights, grouped by page.
+**What's in the notes file?** A `.pdfnotes` file is plain JSON (older `.notes.json` files still load): your text boxes, your drawings (as PNG images), your snips and your highlights, grouped by page.
 
 ## Hosting on GitHub Pages
 
