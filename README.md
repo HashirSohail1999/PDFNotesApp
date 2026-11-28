@@ -15,7 +15,7 @@ Taking notes on a PDF is easy on a tablet and awkward on a laptop. PDF Notes giv
 - Highlight text: select it and choose **Highlight**, or just select it with the Marker tool on
 - **Copy** or **Add to notes** straight from your selection
 - **Snip** any part of a page into your notes. Its text stays selectable and searchable
-- **OCR** for scanned pages with no text layer (German + English; see [Limits](#limits))
+- **Automatic OCR** for scanned PDFs: pages with no text are read in the background as soon as you open the PDF, starting with the page you're on, so you can select, copy and search them (German + English; see [Limits](#limits)). Each book is only read once, and the text is saved with your notes
 - **Bookmark** pages with ☆ or `B`
 - **Night reading** (`D`) turns PDF pages dark with light text
 

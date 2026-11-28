@@ -159,6 +159,7 @@ body[data-tool=snip] .textLayer,body[data-tool=snip] .ocrLayer,body[data-tool=sn
 #fileBtn{border:1px solid var(--line)!important;font-size:13px!important;max-width:26ch;overflow:hidden;text-overflow:ellipsis}
 #fileBtn.warn{border-color:#c77700!important;color:#a35f00;background:light-dark(#fff4e0,#3a2a10)!important}
 #fileBtn.ok{color:light-dark(#1d7a44,#7fd6a3)}
+#ocrProg{border:1px dashed var(--line)!important;font-size:13px!important;color:var(--muted)}
 .install{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px;font-size:14px;color:var(--muted)}
 .ghost{background:none;color:var(--accent);border:1px solid var(--accent)}
 .where{margin-top:20px;font-size:14px;color:var(--muted);max-width:40em}
@@ -305,6 +306,7 @@ dialog input[type=number]{width:5em;border:1px solid var(--line);border-radius:6
     </details>
     <span id="docname"></span>
     <button id="fileBtn" hidden></button>
+    <button id="ocrProg" hidden></button>
     <div class="grp" role="group" aria-label="Tools" id="tools">
       <button data-tool="select" title="Select, move, resize and delete things. Drag around ink to lasso it">Select<kbd>V</kbd></button>
       <button data-tool="text" title="Click a note page to type. Use $...$ for maths">Text<kbd>T</kbd></button>
@@ -511,7 +513,7 @@ async function openBytes(buf,name,fromStore,pdfH){
 }
 function closeDoc(silent){
   rowIO.disconnect();curIO.disconnect();
-  S.float=null;resetSide();
+  S.float=null;resetSide();aoReset();
   if(S.pdf){try{S.pdf.destroy()}catch(e){}}
   S.pdf=null;S.doc=null;S.active=null;S.sel=null;S.fh=null;S.fhOk=false;S.pdfH=null;updateSaveUI();$('#ws').innerHTML='';$('#results').hidden=true;$('#selbar').hidden=true;
   if(!silent){$('#app').hidden=true;$('#start').hidden=false;document.body.classList.remove('sideopen','focus');renderRecent()}
@@ -573,7 +575,7 @@ async function renderPage(r){
   const str=tc.items.map(i=>i.str).join(' ').replace(/\s+/g,' ').trim();S.text[n]=str;
   try{await new pdfjs.TextLayer({textContentSource:tc,container:tl,viewport:page.getViewport({scale:css})}).render()}catch(e){}
   r.querySelector('.ocrb').hidden=str.length>=20||!!(S.doc.ocr[n]&&S.doc.ocr[n].length);
-  drawOcr(r);markHits(r);
+  drawOcr(r);markHits(r);aoAdd(n);aoBtn(n);
 }
 function drawOcr(r){
   const n=+r.dataset.n,L=S.doc.ocr[n],el=r.querySelector('.ocrLayer');if(!el)return;el.innerHTML='';if(!L||!L.length)return;
@@ -587,18 +589,75 @@ function drawHl(r){
 }
 function markHits(r){const q=S.query;r.querySelectorAll('.textLayer span,.ocrLayer span').forEach(s=>s.classList.toggle('hit',!!q&&s.textContent.toLowerCase().includes(q)))}
 
-async function runOcr(r){
-  const n=+r.dataset.n,b=r.querySelector('.ocrb');b.disabled=true;b.textContent='Reading page…';
-  try{
-    if(!window.Tesseract)throw new Error('nolib');
-    if(!S.ocrWorker)S.ocrWorker=await Tesseract.createWorker(['deu','eng']);
-    const vp=r.page.getViewport({scale:2.5});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
-    await r.page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
-    const {data}=await S.ocrWorker.recognize(c);
-    const lines=(data.lines||[]).filter(l=>l.text.trim()&&l.confidence>25).map(l=>({t:l.text.trim(),x:l.bbox.x0/c.width,y:l.bbox.y0/c.height,w:(l.bbox.x1-l.bbox.x0)/c.width,h:(l.bbox.y1-l.bbox.y0)/c.height}));
-    S.doc.ocr[n]=lines;touch();b.hidden=true;if(r.isConnected)drawOcr(r);setStatus(`Page ${n}: found ${lines.length} lines of text`);
-  }catch(e){b.disabled=false;b.textContent='Find text (OCR)';setStatus("OCR can't run in this view. Open the app from a normal website or the downloaded file to use it.",true);S.ocrWorker=null}
+/* automatic OCR: pages without a text layer (scans) are read in the background as soon as the PDF opens.
+   The page you're looking at goes first. Results are saved with the notes, so each book is only read once. */
+const AO={q:[],cur:new Set(),total:0,done:0,paused:false,failed:false,running:0,workers:[]};
+const needsOcr=n=>S.doc&&S.text[n]!=null&&S.text[n].length<20&&!(S.doc.ocr[n]&&S.doc.ocr[n].length);
+function aoAdd(n){
+  if(AO.failed||AO.q.includes(n)||AO.cur.has(n)||!needsOcr(n))return;
+  AO.q.push(n);AO.total++;aoShow();aoKick();
 }
+/* next page to read: the nearest one at or after the page on screen, wrapping round to the start */
+function aoPick(){const pi=AO.q.indexOf(AO.prio);AO.prio=null;if(pi>=0)return AO.q.splice(pi,1)[0];const N=S.pdf?S.pdf.numPages:1;let bi=0,bd=Infinity;AO.q.forEach((p,i)=>{const d=(p-S.cur+N)%N;if(d<bd){bd=d;bi=i}});return AO.q.splice(bi,1)[0]}
+function aoReset(){AO.q=[];AO.cur.clear();AO.total=0;AO.done=0;AO.paused=false;AO.failed=false;aoShow()}
+AO.slots=new Set();
+function aoKick(){
+  if(AO.paused||AO.failed||!S.pdf||!AO.q.length)return;
+  const max=(navigator.hardwareConcurrency||2)>=4?2:1;
+  for(let i=0;i<max&&AO.slots.size<Math.min(max,AO.q.length);i++)if(!AO.slots.has(i)){AO.slots.add(i);AO.running++;aoLoop(i)}
+}
+async function aoWorker(i){
+  if(!window.Tesseract)throw new Error('nolib');
+  if(!AO.workers[i])AO.workers[i]=Tesseract.createWorker(['deu','eng']).catch(e=>{AO.workers[i]=null;throw e});
+  return AO.workers[i];
+}
+async function aoLoop(slot){
+  const pdf=S.pdf;
+  try{
+    while(AO.q.length&&!AO.paused&&S.pdf===pdf){
+      const n=aoPick();if(!needsOcr(n))continue;
+      AO.cur.add(n);aoBtn(n);aoShow();
+      let w;try{w=await aoWorker(slot)}catch(e){AO.cur.delete(n);AO.q.unshift(n);throw e}
+      try{
+        const page=await pdf.getPage(n);
+        const vp=page.getViewport({scale:2.5}),c=document.createElement('canvas');c.width=Math.floor(vp.width);c.height=Math.floor(vp.height);
+        await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+        const {data}=await w.recognize(c);
+        if(S.pdf!==pdf)return;
+        const lines=(data.lines||[]).filter(l=>l.text.trim()&&l.confidence>25).map(l=>({t:l.text.trim(),x:l.bbox.x0/c.width,y:l.bbox.y0/c.height,w:(l.bbox.x1-l.bbox.x0)/c.width,h:(l.bbox.y1-l.bbox.y0)/c.height}));
+        S.doc.ocr[n]=lines;touch();AO.done++;
+        const r=rowEl(n);if(r&&r.built){drawOcr(r);markHits(r);const b=r.querySelector('.ocrb');if(b)b.hidden=true}
+        if(S.query&&!$('#results').hidden)search(S.query);
+      }catch(e){/* skip a page that can't be read; carry on with the rest */}
+      finally{AO.cur.delete(n);aoBtn(n)}
+    }
+  }catch(e){
+    if(!AO.failed&&S.pdf===pdf){AO.failed=true;AO.q=[];setStatus("Couldn't read the scanned pages here. OCR needs the app opened from its website (GitHub Pages) or the installed app.",true)}
+  }finally{
+    AO.running--;AO.slots.delete(slot);aoShow();
+    if(S.pdf===pdf&&!AO.running&&!AO.q.length&&AO.done&&!AO.failed&&!AO.paused)setStatus(`All ${AO.done} scanned pages are readable now: select, copy and search away.`);
+    aoKick();
+  }
+}
+function aoShow(){
+  const el=$('#ocrProg');if(!el)return;const left=AO.q.length+AO.cur.size;
+  if(!S.pdf||AO.failed||(!left&&!AO.paused)){el.hidden=true;return}
+  el.hidden=false;
+  el.textContent=AO.paused?`Reading scanned pages paused (${AO.done} of ${AO.total}) · resume`:`Reading scanned pages ${AO.done} of ${AO.total}…`;
+  el.title=AO.paused?'Click to carry on reading the scanned pages':'Scanned pages are being read so you can select, copy and search their text. Click to pause.';
+}
+function aoBtn(n){
+  const r=rowEl(n),b=r&&r.querySelector('.ocrb');if(!b)return;
+  if(AO.cur.has(n)){b.hidden=false;b.disabled=true;b.textContent='Reading text…'}
+  else if(!needsOcr(n))b.hidden=true;
+  else{b.disabled=false;b.textContent=AO.q.includes(n)&&!AO.paused?'Read this page next':'Find text (OCR)'}
+}
+function runOcr(r){
+  const n=+r.dataset.n;if(AO.failed){AO.failed=false}
+  AO.paused=false;if(!AO.q.includes(n)&&!AO.cur.has(n)){AO.q.push(n);AO.total++}AO.prio=n;
+  aoBtn(n);aoShow();aoKick();
+}
+$('#ocrProg').addEventListener('click',()=>{AO.paused=!AO.paused;aoShow();if(!AO.paused)aoKick();$$('.row').forEach(r=>{if(r.built)aoBtn(+r.dataset.n)})});
 
 /* note pages: a sideways strip of leaves per PDF page */
 function leafIdx(r){const s=r.querySelector('.strip');if(!s||!s.clientWidth)return 0;return Math.round(s.scrollLeft/(s.clientWidth+16))}
@@ -1128,14 +1187,17 @@ function search(raw){
     const nt=notesText(n),j=nt.toLowerCase().indexOf(S.query);if(j>=0)res.push(`<button data-n="${n}"><b>Your notes, page ${n}</b> · ${snip(nt,j)}</button>`);
   }
   const done=Object.keys(S.text).length;
-  out.innerHTML=(res.join('')||'<div class="none">No matches yet.</div>')+(done<S.pdf.numPages?`<div class="none">Still reading pages (${done} of ${S.pdf.numPages})…</div>`:'');
+  const left=AO.q.length+AO.cur.size;
+  out.innerHTML=(res.join('')||'<div class="none">No matches yet.</div>')+(done<S.pdf.numPages?`<div class="none">Still reading pages (${done} of ${S.pdf.numPages})…</div>`:'')
+    +(left&&!AO.failed?`<div class="none">Reading scanned pages (${AO.done} of ${AO.total}). More results appear as they're read.</div>`:'');
   out.hidden=false;
 }
 $('#results').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const r=rowEl(b.dataset.n);if(r)r.scrollIntoView({block:'start'});$('#results').hidden=true});
 async function indexText(pdf){
   for(let n=1;n<=pdf.numPages;n++){
-    if(S.pdf!==pdf)return;if(S.text[n]!=null)continue;
-    try{const p=await pdf.getPage(n);const tc=await p.getTextContent();S.text[n]=tc.items.map(i=>i.str).join(' ').replace(/\s+/g,' ').trim()}catch(e){S.text[n]=''}
+    if(S.pdf!==pdf)return;
+    if(S.text[n]==null){try{const p=await pdf.getPage(n);const tc=await p.getTextContent();S.text[n]=tc.items.map(i=>i.str).join(' ').replace(/\s+/g,' ').trim()}catch(e){S.text[n]=''}}
+    if(S.pdf===pdf)aoAdd(n);
   }
   if(S.query)search(S.query);
 }
